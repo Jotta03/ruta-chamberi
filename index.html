@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Ruta Chamberí" />
+  <meta name="theme-color" content="#f5f5f7" />
+  <title>Ruta Chamberí · Tapas & Cañas Madrid</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --surface-2: #efeff4;
+      --text: #1c1c1e;
+      --muted: #6e6e73;
+      --border: rgba(0,0,0,0.08);
+      --accent: #c83e2b;
+      --accent-soft: rgba(200,62,43,0.12);
+      --gold: #d9822b;
+      --ok: #248a3d;
+      --blue: #007aff;
+      --shadow: 0 4px 16px rgba(0,0,0,0.06);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f0f12;
+        --surface: #1c1c20;
+        --surface-2: #28282e;
+        --text: #f5f5f7;
+        --muted: #a1a1a6;
+        --border: rgba(255,255,255,0.1);
+        --accent: #ff5a45;
+        --accent-soft: rgba(255,90,69,0.18);
+        --shadow: 0 6px 20px rgba(0,0,0,0.35);
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0f0f12;
+      --surface: #1c1c20;
+      --surface-2: #28282e;
+      --text: #f5f5f7;
+      --muted: #a1a1a6;
+      --border: rgba(255,255,255,0.1);
+      --accent: #ff5a45;
+      --accent-soft: rgba(255,90,69,0.18);
+      --shadow: 0 6px 20px rgba(0,0,0,0.35);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      width: 100%; height: 100%;
+      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .app-shell {
+      display: flex; flex-direction: column;
+      height: 100%;
+      padding-top: var(--safe-top);
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px 10px;
+      z-index: 20;
+      flex-shrink: 0;
+    }
+    .head-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-logo { width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+    .brand-title { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gps-pill {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 7px 11px;
+      font-size: 12px; font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      white-space: nowrap;
+      min-height: 36px;
+    }
+    .gps-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .gps-dot.active { background: var(--ok); box-shadow: 0 0 0 3px rgba(36,138,61,0.2); }
+    .gps-dot.sim { background: var(--gold); }
+
+    .zone-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-top: 10px;
+    }
+    .segmented {
+      display: flex; background: var(--surface-2); padding: 3px; border-radius: 10px; flex: 1;
+    }
+    .seg-btn {
+      flex: 1; border: none; background: transparent; color: var(--muted);
+      font-size: 12px; font-weight: 600; padding: 6px 4px; border-radius: 8px; cursor: pointer;
+    }
+    .seg-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .prog-label { font-size: 12px; font-weight: 700; color: var(--accent); min-width: 34px; text-align: right; }
+    .prog-track { height: 3px; background: var(--surface-2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+    .prog-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.25s ease; }
+
+    main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; position: relative; }
+    .view { display: none; height: 100%; }
+    .view.active { display: block; }
+    .pad { padding: 12px 14px calc(84px + var(--safe-bottom)); }
+
+    .action-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
+    .action-row::-webkit-scrollbar { display: none; }
+    .chip-btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      padding: 9px 13px; border-radius: 12px; font-size: 13px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; min-height: 40px;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .chip-btn.primary { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 12px; margin-bottom: 10px; box-shadow: var(--shadow);
+    }
+    .stop-card.done { opacity: 0.65; }
+    .stop-row { display: flex; align-items: flex-start; gap: 10px; }
+    .check-btn {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 2px solid var(--muted); background: transparent;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 2px; cursor: pointer; font-size: 14px; color: #fff;
+    }
+    .stop-card.done .check-btn { background: var(--ok); border-color: var(--ok); }
+    .stop-main { flex: 1; min-width: 0; cursor: pointer; }
+    .stop-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px; }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
+      background: var(--surface-2); color: var(--muted);
+    }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); }
+    .badge.dist { background: rgba(0,122,255,0.12); color: var(--blue); }
+    .stop-title { font-size: 15px; font-weight: 700; line-height: 1.25; }
+    .stop-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .stop-controls { display: flex; flex-direction: column; gap: 4px; }
+    .mini-btn {
+      width: 30px; height: 26px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 12px; cursor: pointer;
+    }
+    .stop-details {
+      display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+      font-size: 13px; line-height: 1.45;
+    }
+    .stop-card.expanded .stop-details { display: block; }
+    .detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .btn-sm {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      padding: 8px 11px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn-sm.accent { background: var(--accent); color: #fff; border-color: transparent; }
+    .note-input {
+      width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      font-family: inherit; font-size: 13px;
+    }
+
+    /* MAPA */
+    #view-mapa { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    #map { width: 100%; height: 100%; z-index: 1; }
+    .map-fabs {
+      position: absolute; top: 12px; right: 12px; z-index: 400;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .fab {
+      width: 44px; height: 44px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      box-shadow: var(--shadow); font-size: 18px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .fab.active { background: var(--accent); color: #fff; border-color: transparent; }
+    .route-status {
+      position: absolute; top: 12px; left: 12px; z-index: 400;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 6px 10px; border-radius: 10px; font-size: 11px; font-weight: 600;
+      box-shadow: var(--shadow);
+    }
+    .sheet {
+      position: absolute; left: 10px; right: 10px; bottom: calc(74px + var(--safe-bottom));
+      z-index: 450; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 12px 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.18);
+    }
+    .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+
+    /* AUDIO */
+    .audio-bar {
+      position: fixed; left: 12px; right: 12px; bottom: calc(72px + var(--safe-bottom));
+      z-index: 500; background: var(--text); color: var(--bg);
+      border-radius: 14px; padding: 10px 12px; display: none;
+      align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    }
+    .audio-bar.show { display: flex; }
+
+    /* NAV INFERIOR */
+    nav.tabbar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 600;
+      background: rgba(255,255,255,0.88);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border);
+      display: flex; padding: 6px 6px calc(6px + var(--safe-bottom));
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) nav.tabbar { background: rgba(24,24,28,0.88); }
+    }
+    :root[data-theme="dark"] nav.tabbar { background: rgba(24,24,28,0.88); }
+    .tab-btn {
+      flex: 1; border: none; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      padding: 4px 0; font-size: 11px; font-weight: 600; cursor: pointer; min-height: 46px;
+    }
+    .tab-btn.active { color: var(--accent); }
+    .tab-ico { font-size: 19px; line-height: 1.1; }
+
+    /* MODAL */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 800;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--surface); width: 100%; max-width: 520px;
+      border-radius: 20px 20px 0 0; padding: 16px 16px calc(20px + var(--safe-bottom));
+      max-height: 85vh; overflow-y: auto;
+    }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select {
+      width: 100%; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      font-size: 14px; font-family: inherit;
+    }
+    .toast {
+      position: fixed; top: calc(14px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+      z-index: 900; background: var(--text); color: var(--bg);
+      padding: 9px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      display: none; box-shadow: 0 6px 20px rgba(0,0,0,0.2); white-space: nowrap;
+    }
+    .toast.show { display: block; }
+    .warn-box {
+      background: rgba(217,130,43,0.12); border: 1px solid rgba(217,130,43,0.35);
+      border-radius: 12px; padding: 10px 12px; font-size: 12px; line-height: 1.45;
+    }
+    .num-pin {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: #c83e2b; color: #fff; font-weight: 700; font-size: 13px;
+      display: flex; align-items: center; justify-content: center;
+      border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+    .num-pin.done { background: #248a3d; }
+    .metro-pin {
+      padding: 2px 6px; border-radius: 6px; background: #0055a5; color: #fff;
+      font-size: 10px; font-weight: 700; border: 1.5px solid #fff; white-space: nowrap;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <header>
+    <div class="head-top">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="38" height="38" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#c83e2b"/>
+                <stop offset="100%" stop-color="#7c1d13"/>
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" fill="url(#g1)"/>
+            <path d="M21 20h22l-3 28a4 4 0 0 1-4 3h-8a4 4 0 0 1-4-3l-3-28z" fill="#f5b942"/>
+            <path d="M20 17c0-3 3-5 6-5 1.5 0 2.8.5 3.8 1.4A5.5 5.5 0 0 1 35 12c3.2 0 5.5 2 5.8 5H20z" fill="#ffffff"/>
+            <circle cx="30" cy="30" r="2" fill="#fff" opacity="0.6"/>
+            <circle cx="35" cy="37" r="1.5" fill="#fff" opacity="0.6"/>
+            <circle cx="28" cy="41" r="1.8" fill="#fff" opacity="0.6"/>
+          </svg>
+        </div>
+        <div style="min-width:0">
+          <div class="brand-title">Ruta Chamberí</div>
+          <div class="brand-sub">Ponzano · Olavide · Quevedo (Madrid)</div>
+        </div>
+      </div>
+      <button id="gpsBtn" class="gps-pill" type="button">
+        <span id="gpsDot" class="gps-dot"></span>
+        <span id="gpsText">GPS: Off</span>
+      </button>
+    </div>
+
+    <div class="zone-bar">
+      <div class="segmented" role="tablist">
+        <button class="seg-btn active" data-zone="all" type="button">Todos (9)</button>
+        <button class="seg-btn" data-zone="ponzano" type="button">Ponzano</button>
+        <button class="seg-btn" data-zone="olavide" type="button">Olavide</button>
+      </div>
+      <div id="progLabel" class="prog-label">0/9</div>
+    </div>
+    <div class="prog-track"><div id="progFill" class="prog-fill"></div></div>
+  </header>
+
+  <main>
+    <!-- VISTA RUTA -->
+    <section id="view-ruta" class="view active">
+      <div class="pad">
+        <div class="action-row">
+          <button id="btnOptimize" class="chip-btn primary" type="button">📍 Ordenar por cercanía</button>
+          <button id="btnAddStop" class="chip-btn" type="button">+ Añadir bar</button>
+          <button id="btnResetOrder" class="chip-btn" type="button">↺ Orden original</button>
+        </div>
+        <div id="stopsList"></div>
+      </div>
+    </section>
+
+    <!-- VISTA MAPA -->
+    <section id="view-mapa" class="view">
+      <div id="routeStatus" class="route-status">Ruta a pie · Chamberí</div>
+      <div class="map-fabs">
+        <button id="fabCenter" class="fab" title="Centrar en mi GPS" type="button">◎</button>
+        <button id="fabFit" class="fab" title="Ver toda la ruta" type="button">⤢</button>
+        <button id="fabLayer" class="fab" title="Cambiar mapa" type="button">◫</button>
+        <button id="fabMetro" class="fab active" title="Mostrar bocas de Metro" type="button">M</button>
+        <button id="fabSim" class="fab" title="Simular ubicación tocando mapa" type="button">⌖</button>
+      </div>
+      <div id="map"></div>
+      <div id="mapSheet" class="sheet">
+        <div class="sheet-head">
+          <div style="min-width:0">
+            <div id="sheetMeta" class="badge accent" style="display:inline-block;margin-bottom:4px">Parada 1</div>
+            <div id="sheetTitle" class="stop-title">Selecciona un bar en el mapa</div>
+            <div id="sheetSub" class="stop-sub">Toca cualquier marcador para ver horarios y ruta</div>
+          </div>
+          <button id="sheetCheck" class="btn-sm accent" type="button">Hecho</button>
+        </div>
+        <div id="sheetActions" class="detail-actions"></div>
+      </div>
+    </section>
+
+    <!-- VISTA AUDIOGUIA -->
+    <section id="view-audio" class="view">
+      <div class="pad">
+        <div class="card">
+          <div class="stop-title">Audioguía de Chamberí</div>
+          <div class="stop-sub">Píldoras cortas de historia, tapeo y curiosidades del barrio en español.</div>
+          <div class="detail-actions">
+            <button id="btnTestVoice" class="btn-sm" type="button">🔊 Probar voz</button>
+            <button id="btnStopVoice" class="btn-sm" type="button">⏹ Parar</button>
+          </div>
+        </div>
+        <div id="audioList"></div>
+      </div>
+    </section>
+
+    <!-- VISTA MAS -->
+    <section id="view-mas" class="view">
+      <div class="pad">
+        <div class="card">
+          <div class="stop-title">💶 Bote y gastos de la ruta</div>
+          <div id="expSummary" class="stop-sub" style="margin-top:4px">Total: 0,00 €</div>
+          <div class="field" style="margin-top:10px">
+            <input id="expDesc" type="text" placeholder="Ej: Cañas y torreznos en La Ardosa" />
+          </div>
+          <div style="display:flex;gap:8px">
+            <input id="expAmt" class="note-input" style="margin-top:0;flex:1" type="number" step="0.01" placeholder="€" />
+            <select id="expWho" class="note-input" style="margin-top:0;flex:1">
+              <option value="A">Pagó Persona A</option>
+              <option value="B">Pagó Persona B</option>
+              <option value="M">A medias</option>
+            </select>
+            <button id="btnAddExp" class="btn-sm accent" type="button">Añadir</button>
+          </div>
+          <div id="expList" style="margin-top:10px"></div>
+        </div>
+
+        <div class="card">
+          <div class="stop-title">⚠️ Locales cerrados de tu mapa original</div>
+          <div class="warn-box" style="margin-top:8px">
+            Estos 3 sitios aparecían en tu captura de Google Maps pero figuran como <strong>cerrados permanentemente</strong>:
+            <br>• <strong>Jimbo Smokehouse</strong> (Pl. Descubridor Diego de Ordás, 4)
+            <br>• <strong>Taberna Averías</strong> (C/ de Ponzano, 16)
+            <br>• <strong>Catarsis</strong> (C/ de Ponzano, 14)
+            <br><br>Además, en el punto de <em>Taberna Agapito Fuencarral</em> (C/ Fuencarral, 134) ahora está <strong>Apetito House</strong>.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="stop-title">⚙️ Ajustes, tema y copia de seguridad</div>
+          <div class="detail-actions">
+            <button id="btnTheme" class="btn-sm" type="button">🌓 Cambiar tema</button>
+            <button id="btnExport" class="btn-sm" type="button">⬇️ Exportar JSON</button>
+            <button id="btnImport" class="btn-sm" type="button">⬆️ Importar JSON</button>
+            <button id="btnHardReset" class="btn-sm" type="button">🗑 Restaurar ruta</button>
+          </div>
+          <input id="importFile" type="file" accept="application/json" style="display:none" />
+        </div>
+
+        <div class="card">
+          <div class="stop-title">📲 Instalar en iPhone (Safari)</div>
+          <div class="stop-sub" style="margin-top:6px;line-height:1.5">
+            1. Abre el enlace HTTPS de GitHub Pages en <strong>Safari</strong>.<br>
+            2. Pulsa <strong>Compartir → Añadir a la pantalla de inicio</strong>.<br>
+            3. Ábrela desde el icono y activa el <strong>GPS</strong> arriba a la derecha.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="audioBar" class="audio-bar">
+    <div id="audioBarTitle" style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Reproduciendo...</div>
+    <button id="audioBarStop" class="btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;border:none" type="button">Parar</button>
+  </div>
+
+  <nav class="tabbar">
+    <button class="tab-btn active" data-tab="ruta" type="button"><span class="tab-ico">🍺</span><span>Ruta</span></button>
+    <button class="tab-btn" data-tab="mapa" type="button"><span class="tab-ico">🗺️</span><span>Mapa</span></button>
+    <button class="tab-btn" data-tab="audio" type="button"><span class="tab-ico">🎧</span><span>Audioguía</span></button>
+    <button class="tab-btn" data-tab="mas" type="button"><span class="tab-ico">✨</span><span>Más</span></button>
+  </nav>
+</div>
+
+<!-- MODAL AÑADIR BAR -->
+<div id="addModal" class="modal-bg">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div class="stop-title">Añadir nuevo bar o parada</div>
+      <button id="closeModal" class="btn-sm" type="button">✕</button>
+    </div>
+    <div class="field">
+      <label>Buscar en Chamberí / Madrid (OpenStreetMap)</label>
+      <div style="display:flex;gap:6px">
+        <input id="searchQuery" type="text" placeholder="Ej: Sala de Despiece, El Cisne Azul..." />
+        <button id="btnSearchPlace" class="btn-sm accent" type="button">Buscar</button>
+      </div>
+      <div id="searchResults" style="margin-top:6px"></div>
+    </div>
+    <div class="field"><label>Nombre</label><input id="newName" type="text" /></div>
+    <div class="field"><label>Dirección / Zona</label><input id="newAddr" type="text" /></div>
+    <div class="field">
+      <label>Zona</label>
+      <select id="newZone">
+        <option value="ponzano">Ponzano / Santa Engracia</option>
+        <option value="olavide">Olavide / Quevedo / Vallehermoso</option>
+      </select>
+    </div>
+    <div class="field"><label>Horario / Notas</label><input id="newNote" type="text" placeholder="Ej: Pedir croquetas y vermut" /></div>
+    <input id="newLat" type="hidden" value="40.4365" />
+    <input id="newLng" type="hidden" value="-3.7010" />
+    <button id="btnSaveStop" class="btn-sm accent" style="width:100%;justify-content:center;padding:12px" type="button">Guardar en la ruta</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function() {
+  var STORAGE_KEY = "chamberi_tapas_v1";
+
+  var DEFAULT_STOPS = [
+    {
+      id: "el-doble",
+      name: "Cervecería El Doble",
+      zone: "ponzano",
+      addr: "C/ de Ponzano, 58",
+      hours: "Mar-Sáb 12:00-16:00 y 19:00-00:00 · Dom 12:00-16:00 (Lun cerrado)",
+      tip: "Clásico de cañas dobles, conservas y marisco en la parte alta de Ponzano.",
+      lat: 40.4415403, lng: -3.6989929, done: false, userNote: ""
+    },
+    {
+      id: "alipio-ramos",
+      name: "Taberna Alipio Ramos",
+      zone: "ponzano",
+      addr: "C/ de Ponzano, 30",
+      hours: "Dom-Jue 12:00-00:00 · Vie-Sáb 12:00-02:00",
+      tip: "Taberna castiza con tinajas antiguas; buenos vinos, tostas y raciones tradicionales.",
+      lat: 40.4391843, lng: -3.6991146, done: false, userNote: ""
+    },
+    {
+      id: "fide",
+      name: "Marisquería Fide Calle",
+      zone: "ponzano",
+      addr: "C/ de Ponzano, 8",
+      hours: "Mar-Dom 11:00-16:00 y 20:00-23:00 (Lun cerrado)",
+      tip: "Barra mítica de conservas, marisco y cañas bien tiradas en pleno Ponzano.",
+      lat: 40.4373007, lng: -3.6991615, done: false, userNote: ""
+    },
+    {
+      id: "ardosa",
+      name: "Bodega de la Ardosa",
+      zone: "ponzano",
+      addr: "C/ de Santa Engracia, 70",
+      hours: "Lun-Mié 12:00-15:30 y 18:30-00:00 · Jue hasta 01:00 · Vie-Sáb 12:00-01:30 · Dom 12:00-16:30",
+      tip: "Azulejería clásica, cerveza de grifo y pinchos de toda la vida en Santa Engracia.",
+      lat: 40.4362306, lng: -3.6990946, done: false, userNote: ""
+    },
+    {
+      id: "rio-narcea",
+      name: "Bar Río del Narcea",
+      zone: "olavide",
+      addr: "C/ del Gral. Álvarez de Castro, 28",
+      hours: "Lun-Jue 10:00-02:00 · Vie-Sáb 10:00-02:30 (Dom cerrado)",
+      tip: "Bar de barrio auténtico entre Viriato y Olavide, ideal para una ronda tranquila.",
+      lat: 40.4364738, lng: -3.7024196, done: false, userNote: ""
+    },
+    {
+      id: "la-mina",
+      name: "Taberna La Mina",
+      zone: "olavide",
+      addr: "C/ del Gral. Álvarez de Castro, 8",
+      hours: "Consultar horario del día",
+      tip: "Famosa por sus gambas a la plancha, vermut y ambiente animado junto a Olavide.",
+      lat: 40.4348160, lng: -3.7017070, done: false, userNote: ""
+    },
+    {
+      id: "apetito-house",
+      name: "Apetito House (ant. Agapito)",
+      zone: "olavide",
+      addr: "C/ de Fuencarral, 134",
+      hours: "Lun, Mar, Dom 12:00-23:30 · Mié 12:00-22:30 · Jue-Sáb 12:00-00:00",
+      tip: "En el punto de Taberna Agapito Fuencarral; ahora especializado en bocadillos y tablas de embutido.",
+      lat: 40.4312820, lng: -3.7030408, done: false, userNote: ""
+    },
+    {
+      id: "ferreras",
+      name: "Cervecería Ferreras",
+      zone: "olavide",
+      addr: "C/ de Bravo Murillo, 25",
+      hours: "Mar-Sáb 08:00-23:45 · Dom 10:00-23:30 (Lun cerrado)",
+      tip: "Cervecería tradicional junto a Bravo Murillo y la calle Viriato.",
+      lat: 40.4359713, lng: -3.7044984, done: false, userNote: ""
+    },
+    {
+      id: "la-violeta",
+      name: "Taberna La Violeta",
+      zone: "olavide",
+      addr: "C/ de Vallehermoso, 62",
+      hours: "Mar-Jue 19:00-01:00 · Vie 13:00-02:00 · Sáb 12:30-02:00 · Dom 12:30-16:30 (Lun cerrado)",
+      tip: "Gran carta de vermuts y picoteo en barra retro; cierre top en Vallehermoso.",
+      lat: 40.4368010, lng: -3.7083122, done: false, userNote: ""
+    }
+  ];
+
+  var METROS = [
+    { name: "M Ríos Rosas (L1)", lat: 40.4420, lng: -3.7014 },
+    { name: "M Alonso Cano (L7)", lat: 40.4384, lng: -3.6991 },
+    { name: "M Canal (L2/L7)", lat: 40.4383, lng: -3.7042 },
+    { name: "M Iglesia (L1)", lat: 40.4348, lng: -3.6987 },
+    { name: "M Quevedo (L2)", lat: 40.4334, lng: -3.7046 },
+    { name: "M San Bernardo (L2/L4)", lat: 40.4303, lng: -3.7058 }
+  ];
+
+  var AUDIOS = [
+    {
+      id: "a-ponzano",
+      title: "El fenómeno del Ponzaning",
+      sub: "Calle de Ponzano · 45 s",
+      text: "La calle de Ponzano concentra una de las mayores densidades de barras de Madrid. Lo que hace décadas eran cervecerías y marisquerías de barrio como Fide o El Doble se mezcló con tabernas renovadas, dando origen al verbo ponzanear: ir de barra en barra pidiendo una sola caña o vino y una tapa en cada sitio."
+    },
+    {
+      id: "a-ardosa",
+      title: "Las Bodegas de la Ardosa",
+      sub: "Calle de Santa Engracia · 40 s",
+      text: "El nombre Ardosa viene de una antigua comarca vinícola de Toledo. Desde finales del siglo diecinueve se abrieron varias bodegas en Madrid para despachar vino a granel. La de Santa Engracia conserva la esencia de barra castiza de Chamberí, con azulejería clásica y cerveza muy cuidada."
+    },
+    {
+      id: "a-olavide",
+      title: "Plaza de Olavide y Chamberí",
+      sub: "Entorno de La Mina y Río del Narcea · 45 s",
+      text: "Al cruzar hacia el oeste desde Santa Engracia entras en el corazón residencial de Chamberí. La cercana Plaza de Olavide es un oasis peatonal con terrazas soleadas y edificios decimonónicos. Las calles de alrededor, como Álvarez de Castro y Viriato, guardan algunos de los bares de tapas con mejor ambiente local."
+    },
+    {
+      id: "a-vermut",
+      title: "La cultura del vermut madrileño",
+      sub: "Vallehermoso y La Violeta · 40 s",
+      text: "En Madrid, la hora del vermut es casi un ritual de fin de semana. Tradicionalmente se sirve de grifo, con hielo, una rodaja de naranja y aceituna. Locales como La Violeta en Vallehermoso han recuperado esta tradición ofreciendo decenas de referencias artesanales acompañadas de gildas y conservas."
+    }
+  ];
+
+  var state = {
+    stops: JSON.parse(JSON.stringify(DEFAULT_STOPS)),
+    expenses: [],
+    zone: "all",
+    theme: "auto"
+  };
+
+  var activeTab = "ruta";
+  var expandedId = null;
+  var selectedId = "el-doble";
+  var gpsMode = 0; // 0: Off, 1: Eco, 2: Preciso
+  var simMode = false;
+  var userPos = null;
+  var gpsWatchId = null;
+  var gpsInterval = null;
+
+  var map = null;
+  var layerIdx = 0;
+  var tileLayer = null;
+  var stopMarkers = [];
+  var metroLayer = null;
+  var showMetro = true;
+  var routeLine = null;
+  var userMarker = null;
+  var routeCache = {};
+
+  function esc(s) {
+    return String(s || "").replace(/[&<>"']/g, function(m) {
+      return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m];
+    });
+  }
+
+  function toast(msg) {
+    var el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function(){ el.classList.remove("show"); }, 2300);
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+  }
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.stops) && parsed.stops.length) {
+          state.stops = parsed.stops;
+          state.expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
+          state.zone = parsed.zone || "all";
+          state.theme = parsed.theme || "auto";
+        }
+      }
+    } catch(e) {}
+  }
+
+  function applyTheme() {
+    if (state.theme === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", state.theme);
+  }
+
+  function distM(aLat, aLng, bLat, bLng) {
+    var R = 6371000;
+    var dLat = (bLat - aLat) * Math.PI / 180;
+    var dLng = (bLng - aLng) * Math.PI / 180;
+    var x = Math.sin(dLat/2)*Math.sin(dLat/2) +
+            Math.cos(aLat*Math.PI/180)*Math.cos(bLat*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1-x)));
+  }
+
+  function fmtDist(m) {
+    if (m < 1000) return m + " m (~" + Math.max(1, Math.round(m/75)) + " min)";
+    return (m/1000).toFixed(1) + " km";
+  }
+
+  function visibleStops() {
+    if (state.zone === "all") return state.stops;
+    return state.stops.filter(function(s){ return s.zone === state.zone; });
+  }
+
+  function updateProgress() {
+    var list = visibleStops();
+    var done = list.filter(function(s){ return s.done; }).length;
+    var pct = list.length ? Math.round((done / list.length) * 100) : 0;
+    document.getElementById("progLabel").textContent = done + "/" + list.length;
+    document.getElementById("progFill").style.width = pct + "%";
+  }
+
+  function renderStops() {
+    var wrap = document.getElementById("stopsList");
+    var list = visibleStops();
+    updateProgress();
+    if (!list.length) {
+      wrap.innerHTML = '<div class="card">No hay paradas en esta zona.</div>';
+      return;
+    }
+    var html = "";
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      var exp = expandedId === s.id ? " expanded" : "";
+      var dn = s.done ? " done" : "";
+      var distBadge = userPos ? '<span class="badge dist">📍 ' + fmtDist(distM(userPos.lat, userPos.lng, s.lat, s.lng)) + '</span>' : "";
+      var appleUrl = "https://maps.apple.com/?daddr=" + s.lat + "," + s.lng + "&dirflg=w";
+      var gmapsUrl = "https://www.google.com/maps/dir/?api=1&destination=" + s.lat + "," + s.lng + "&travelmode=walking";
+      html += '' +
+        '<div class="card stop-card' + dn + exp + '" data-id="' + esc(s.id) + '">' +
+          '<div class="stop-row">' +
+            '<button class="check-btn" data-act="toggle" type="button">' + (s.done ? "✓" : "") + '</button>' +
+            '<div class="stop-main" data-act="expand">' +
+              '<div class="stop-meta">' +
+                '<span class="badge accent">#' + (i+1) + '</span>' +
+                '<span class="badge">' + (s.zone === "ponzano" ? "Ponzano" : "Olavide") + '</span>' +
+                distBadge +
+              '</div>' +
+              '<div class="stop-title">' + esc(s.name) + '</div>' +
+              '<div class="stop-sub">' + esc(s.addr) + '</div>' +
+            '</div>' +
+            '<div class="stop-controls">' +
+              '<button class="mini-btn" data-act="up" type="button" title="Subir">↑</button>' +
+              '<button class="mini-btn" data-act="down" type="button" title="Bajar">↓</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="stop-details">' +
+            '<div><strong>Horario:</strong> ' + esc(s.hours) + '</div>' +
+            '<div style="margin-top:4px;color:var(--muted)">' + esc(s.tip) + '</div>' +
+            '<input class="note-input" data-act="note" type="text" placeholder="Apunta qué pedir, valoración o nota..." value="' + esc(s.userNote) + '" />' +
+            '<div class="detail-actions">' +
+              '<a class="btn-sm accent" href="' + appleUrl + '" target="_blank" rel="noopener">Apple Maps</a>' +
+              '<a class="btn-sm" href="' + gmapsUrl + '" target="_blank" rel="noopener">Google Maps</a>' +
+              '<button class="btn-sm" data-act="focusmap" type="button">Ver en mapa</button>' +
+              '<button class="btn-sm" data-act="del" type="button">Eliminar</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+    wrap.innerHTML = html;
+  }
+
+  document.getElementById("stopsList").addEventListener("click", function(e) {
+    var btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    var card = btn.closest(".stop-card");
+    if (!card) return;
+    var id = card.getAttribute("data-id");
+    var act = btn.getAttribute("data-act");
+    var idx = state.stops.findIndex(function(x){ return x.id === id; });
+    if (idx < 0) return;
+
+    if (act === "toggle") {
+      state.stops[idx].done = !state.stops[idx].done;
+      saveState(); renderStops(); refreshMap();
+    } else if (act === "expand") {
+      expandedId = expandedId === id ? null : id;
+      renderStops();
+    } else if (act === "up" && idx > 0) {
+      var tmp = state.stops[idx-1]; state.stops[idx-1] = state.stops[idx]; state.stops[idx] = tmp;
+      saveState(); renderStops(); refreshMap();
+    } else if (act === "down" && idx < state.stops.length - 1) {
+      var tmp2 = state.stops[idx+1]; state.stops[idx+1] = state.stops[idx]; state.stops[idx] = tmp2;
+      saveState(); renderStops(); refreshMap();
+    } else if (act === "focusmap") {
+      selectedId = id;
+      switchTab("mapa");
+      setTimeout(function(){
+        if (map) { map.setView([state.stops[idx].lat, state.stops[idx].lng], 17); updateSheet(state.stops[idx], idx); }
+      }, 150);
+    } else if (act === "del") {
+      state.stops.splice(idx, 1);
+      saveState(); renderStops(); refreshMap(); toast("Parada eliminada");
+    }
+  });
+
+  document.getElementById("stopsList").addEventListener("input", function(e) {
+    if (e.target.getAttribute("data-act") !== "note") return;
+    var card = e.target.closest(".stop-card");
+    var id = card.getAttribute("data-id");
+    var s = state.stops.find(function(x){ return x.id === id; });
+    if (s) { s.userNote = e.target.value; saveState(); }
+  });
+
+  /* ZONAS */
+  document.querySelectorAll(".seg-btn").forEach(function(b) {
+    b.addEventListener("click", function() {
+      document.querySelectorAll(".seg-btn").forEach(function(x){ x.classList.remove("active"); });
+      b.classList.add("active");
+      state.zone = b.getAttribute("data-zone");
+      saveState(); renderStops(); refreshMap();
+    });
+  });
+
+  /* OPTIMIZAR POR GPS */
+  document.getElementById("btnOptimize").addEventListener("click", function() {
+    if (!userPos) { toast("Activa el GPS o usa el simulador en el mapa"); return; }
+    var done = state.stops.filter(function(s){ return s.done; });
+    var todo = state.stops.filter(function(s){ return !s.done; });
+    var cur = { lat: userPos.lat, lng: userPos.lng };
+    var ordered = [];
+    while (todo.length) {
+      var bestI = 0, bestD = Infinity;
+      for (var i = 0; i < todo.length; i++) {
+        var d = distM(cur.lat, cur.lng, todo[i].lat, todo[i].lng);
+        if (d < bestD) { bestD = d; bestI = i; }
+      }
+      var next = todo.splice(bestI, 1)[0];
+      ordered.push(next);
+      cur = { lat: next.lat, lng: next.lng };
+    }
+    state.stops = done.concat(ordered);
+    saveState(); renderStops(); refreshMap(); toast("Ruta ordenada desde tu ubicación");
+  });
+
+  document.getElementById("btnResetOrder").addEventListener("click", function() {
+    state.stops = JSON.parse(JSON.stringify(DEFAULT_STOPS));
+    saveState(); renderStops(); refreshMap(); toast("Orden original restaurado");
+  });
+
+  /* MAPA LEAFLET */
+  var TILE_LAYERS = [
+    { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", attr: "Esri" },
+    { url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", attr: "OSM" },
+    { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attr: "Esri Sat" }
+  ];
+
+  function initMap() {
+    if (map || typeof L === "undefined") return;
+    map = L.map("map", { zoomControl: false }).setView([40.4368, -3.7020], 15);
+    setTileLayer(0);
+
+    metroLayer = L.layerGroup();
+    METROS.forEach(function(m) {
+      L.marker([m.lat, m.lng], {
+        icon: L.divIcon({ className: "", html: '<div class="metro-pin">' + esc(m.name) + '</div>', iconSize: [90, 20], iconAnchor: [45, 10] })
+      }).addTo(metroLayer);
+    });
+    if (showMetro) metroLayer.addTo(map);
+
+    map.on("click", function(e) {
+      if (!simMode) return;
+      userPos = { lat: e.latlng.lat, lng: e.latlng.lng };
+      updateUserMarker();
+      renderStops();
+      drawRoute();
+      toast("Ubicación simulada actualizada");
+    });
+    refreshMap();
+  }
+
+  function setTileLayer(idx) {
+    if (!map) return;
+    if (tileLayer) map.removeLayer(tileLayer);
+    layerIdx = idx % TILE_LAYERS.length;
+    tileLayer = L.tileLayer(TILE_LAYERS[layerIdx].url, { maxZoom: 19, attribution: TILE_LAYERS[layerIdx].attr });
+    tileLayer.on("tileerror", function() {
+      if (layerIdx !== 1) setTileLayer(1);
+    });
+    tileLayer.addTo(map);
+  }
+
+  function updateUserMarker() {
+    if (!map || !userPos) return;
+    if (!userMarker) {
+      userMarker = L.circleMarker([userPos.lat, userPos.lng], {
+        radius: 8, color: "#fff", weight: 3, fillColor: "#007aff", fillOpacity: 1
+      }).addTo(map);
+    } else {
+      userMarker.setLatLng([userPos.lat, userPos.lng]);
+    }
+  }
+
+  function updateSheet(s, idx) {
+    if (!s) return;
+    selectedId = s.id;
+    document.getElementById("sheetMeta").textContent = "Parada #" + (idx + 1) + (s.done ? " · Visitado" : "");
+    document.getElementById("sheetTitle").textContent = s.name;
+    var distTxt = userPos ? " · " + fmtDist(distM(userPos.lat, userPos.lng, s.lat, s.lng)) : "";
+    document.getElementById("sheetSub").textContent = s.addr + distTxt;
+    var chk = document.getElementById("sheetCheck");
+    chk.textContent = s.done ? "✓ Hecho" : "Marcar";
+    var appleUrl = "https://maps.apple.com/?daddr=" + s.lat + "," + s.lng + "&dirflg=w";
+    var gmapsUrl = "https://www.google.com/maps/dir/?api=1&destination=" + s.lat + "," + s.lng + "&travelmode=walking";
+    document.getElementById("sheetActions").innerHTML =
+      '<a class="btn-sm accent" href="' + appleUrl + '" target="_blank" rel="noopener">Apple Maps</a>' +
+      '<a class="btn-sm" href="' + gmapsUrl + '" target="_blank" rel="noopener">Google Maps</a>';
+  }
+
+  document.getElementById("sheetCheck").addEventListener("click", function() {
+    var idx = state.stops.findIndex(function(x){ return x.id === selectedId; });
+    if (idx < 0) return;
+    state.stops[idx].done = !state.stops[idx].done;
+    saveState(); renderStops(); refreshMap();
+    updateSheet(state.stops[idx], idx);
+  });
+
+  function refreshMap() {
+    if (!map) return;
+    stopMarkers.forEach(function(m){ map.removeLayer(m); });
+    stopMarkers = [];
+    var list = visibleStops();
+    list.forEach(function(s, i) {
+      var m = L.marker([s.lat, s.lng], {
+        icon: L.divIcon({
+          className: "",
+          html: '<div class="num-pin' + (s.done ? " done" : "") + '">' + (i+1) + '</div>',
+          iconSize: [28, 28], iconAnchor: [14, 14]
+        })
+      }).addTo(map);
+      m.on("click", function(){ updateSheet(s, i); });
+      stopMarkers.push(m);
+    });
+    if (list.length) {
+      var cur = list.find(function(x){ return x.id === selectedId; }) || list[0];
+      updateSheet(cur, list.indexOf(cur));
+    }
+    updateUserMarker();
+    drawRoute();
+  }
+
+  function drawRoute() {
+    if (!map) return;
+    if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+    var list = visibleStops().filter(function(s){ return !s.done; });
+    if (!list.length) list = visibleStops();
+    if (list.length < 2) return;
+
+    var pts = list.map(function(s){ return s.lng + "," + s.lat; }).join(";");
+    var fallback = list.map(function(s){ return [s.lat, s.lng]; });
+
+    if (routeCache[pts]) {
+      routeLine = L.polyline(routeCache[pts], { color: "#c83e2b", weight: 4, opacity: 0.85 }).addTo(map);
+      document.getElementById("routeStatus").textContent = "Ruta a pie real · " + list.length + " paradas";
+      return;
+    }
+
+    fetch("https://router.project-osrm.org/route/v1/foot/" + pts + "?overview=full&geometries=geojson")
+      .then(function(r){ return r.json(); })
+      .then(function(data) {
+        if (data && data.routes && data.routes[0] && data.routes[0].geometry) {
+          var coords = data.routes[0].geometry.coordinates.map(function(c){ return [c[1], c[0]]; });
+          routeCache[pts] = coords;
+          if (routeLine) map.removeLayer(routeLine);
+          routeLine = L.polyline(coords, { color: "#c83e2b", weight: 4, opacity: 0.85 }).addTo(map);
+          var km = (data.routes[0].distance / 1000).toFixed(1);
+          var min = Math.round(data.routes[0].duration / 60);
+          document.getElementById("routeStatus").textContent = "A pie: " + km + " km · " + min + " min";
+        } else {
+          throw new Error("no-route");
+        }
+      })
+      .catch(function() {
+        if (routeLine) map.removeLayer(routeLine);
+        routeLine = L.polyline(fallback, { color: "#c83e2b", weight: 3, dashArray: "6 6", opacity: 0.7 }).addTo(map);
+        document.getElementById("routeStatus").textContent = "Ruta estimada (offline)";
+      });
+  }
+
+  document.getElementById("fabCenter").addEventListener("click", function() {
+    if (userPos && map) map.setView([userPos.lat, userPos.lng], 16);
+    else toast("Activa el GPS primero");
+  });
+  document.getElementById("fabFit").addEventListener("click", function() {
+    var list = visibleStops();
+    if (map && list.length) map.fitBounds(list.map(function(s){ return [s.lat, s.lng]; }), { padding: [40, 40] });
+  });
+  document.getElementById("fabLayer").addEventListener("click", function() {
+    setTileLayer(layerIdx + 1); toast("Estilo de mapa cambiado");
+  });
+  document.getElementById("fabMetro").addEventListener("click", function(e) {
+    showMetro = !showMetro;
+    e.currentTarget.classList.toggle("active", showMetro);
+    if (map && metroLayer) { showMetro ? metroLayer.addTo(map) : map.removeLayer(metroLayer); }
+  });
+  document.getElementById("fabSim").addEventListener("click", function(e) {
+    simMode = !simMode;
+    e.currentTarget.classList.toggle("active", simMode);
+    document.getElementById("gpsDot").className = "gps-dot" + (simMode ? " sim" : (gpsMode ? " active" : ""));
+    toast(simMode ? "Toca el mapa para simular ubicación" : "Simulador desactivado");
+  });
+
+  /* GPS */
+  function stopGPS() {
+    if (gpsWatchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
+    if (gpsInterval) { clearInterval(gpsInterval); gpsInterval = null; }
+  }
+  function onGpsPos(p) {
+    userPos = { lat: p.coords.latitude, lng: p.coords.longitude };
+    updateUserMarker(); renderStops();
+  }
+  function onGpsErr() {
+    toast("Activa Localización para Safari en Ajustes");
+  }
+  document.getElementById("gpsBtn").addEventListener("click", function() {
+    if (!navigator.geolocation) { toast("GPS no disponible"); return; }
+    gpsMode = (gpsMode + 1) % 3;
+    stopGPS();
+    var dot = document.getElementById("gpsDot");
+    var txt = document.getElementById("gpsText");
+    if (gpsMode === 0) {
+      dot.className = "gps-dot"; txt.textContent = "GPS: Off";
+    } else if (gpsMode === 1) {
+      dot.className = "gps-dot active"; txt.textContent = "GPS: Eco";
+      navigator.geolocation.getCurrentPosition(onGpsPos, onGpsErr, { enableHighAccuracy: false, timeout: 8000 });
+      gpsInterval = setInterval(function(){
+        if (!document.hidden) navigator.geolocation.getCurrentPosition(onGpsPos, function(){}, { enableHighAccuracy: false });
+      }, 45000);
+    } else {
+      dot.className = "gps-dot active"; txt.textContent = "GPS: Vivo";
+      gpsWatchId = navigator.geolocation.watchPosition(onGpsPos, onGpsErr, { enableHighAccuracy: true, maximumAge: 5000 });
+    }
+  });
+
+  /* AUDIOGUÍA */
+  function pickVoice() {
+    if (!window.speechSynthesis) return null;
+    var vs = window.speechSynthesis.getVoices() || [];
+    var es = vs.filter(function(v){ return /^es/i.test(v.lang); });
+    var best = es.find(function(v){ return /enhanced|mejorada|monica|jorge|siri/i.test(v.name); });
+    return best || es[0] || null;
+  }
+  function stopAudio() {
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    document.getElementById("audioBar").classList.remove("show");
+  }
+  function playAudio(title, text) {
+    if (!window.speechSynthesis) { toast("Audio no soportado"); return; }
+    stopAudio();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = "es-ES"; u.rate = 0.96;
+    var v = pickVoice(); if (v) u.voice = v;
+    u.onend = function(){ document.getElementById("audioBar").classList.remove("show"); };
+    document.getElementById("audioBarTitle").textContent = "🎧 " + title;
+    document.getElementById("audioBar").classList.add("show");
+    window.speechSynthesis.speak(u);
+  }
+  function renderAudios() {
+    var html = "";
+    AUDIOS.forEach(function(a) {
+      html += '<div class="card"><div class="stop-title">' + esc(a.title) + '</div>' +
+        '<div class="stop-sub">' + esc(a.sub) + '</div>' +
+        '<div style="font-size:13px;margin-top:8px;line-height:1.45">' + esc(a.text) + '</div>' +
+        '<div class="detail-actions"><button class="btn-sm accent" data-audio="' + esc(a.id) + '" type="button">▶️ Escuchar</button></div></div>';
+    });
+    document.getElementById("audioList").innerHTML = html;
+  }
+  document.getElementById("audioList").addEventListener("click", function(e) {
+    var b = e.target.closest("[data-audio]");
+    if (!b) return;
+    var a = AUDIOS.find(function(x){ return x.id === b.getAttribute("data-audio"); });
+    if (a) playAudio(a.title, a.text);
+  });
+  document.getElementById("btnTestVoice").addEventListener("click", function(){ playAudio("Prueba", "Hola, bienvenidos a vuestra ruta de cañas y tapas por Chamberí."); });
+  document.getElementById("btnStopVoice").addEventListener("click", stopAudio);
+  document.getElementById("audioBarStop").addEventListener("click", stopAudio);
+
+  /* GASTOS */
+  function renderExpenses() {
+    var tot = 0, a = 0, b = 0;
+    state.expenses.forEach(function(e){
+      tot += e.amt;
+      if (e.who === "A") a += e.amt;
+      else if (e.who === "B") b += e.amt;
+      else { a += e.amt/2; b += e.amt/2; }
+    });
+    var diff = (a - b) / 2;
+    var bal = Math.abs(diff) < 0.01 ? "Cuentas en paz" : (diff > 0 ? "B debe a A " + diff.toFixed(2) + " €" : "A debe a B " + Math.abs(diff).toFixed(2) + " €");
+    document.getElementById("expSummary").textContent = "Total: " + tot.toFixed(2) + " € · " + bal;
+    var html = "";
+    state.expenses.forEach(function(e, i) {
+      html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--border);font-size:13px">' +
+        '<span>' + esc(e.desc) + ' <span style="color:var(--muted)">(' + esc(e.who) + ')</span></span>' +
+        '<span><strong>' + e.amt.toFixed(2) + ' €</strong> <button class="mini-btn" data-delexp="' + i + '" type="button">✕</button></span></div>';
+    });
+    document.getElementById("expList").innerHTML = html;
+  }
+  document.getElementById("btnAddExp").addEventListener("click", function() {
+    var desc = document.getElementById("expDesc").value.trim();
+    var amt = parseFloat(document.getElementById("expAmt").value);
+    var who = document.getElementById("expWho").value;
+    if (!desc || isNaN(amt) || amt <= 0) { toast("Introduce concepto e importe"); return; }
+    state.expenses.push({ desc: desc, amt: amt, who: who });
+    document.getElementById("expDesc").value = "";
+    document.getElementById("expAmt").value = "";
+    saveState(); renderExpenses();
+  });
+  document.getElementById("expList").addEventListener("click", function(e) {
+    var b = e.target.closest("[data-delexp]");
+    if (!b) return;
+    state.expenses.splice(parseInt(b.getAttribute("data-delexp"), 10), 1);
+    saveState(); renderExpenses();
+  });
+
+  /* MODAL AÑADIR BAR */
+  var modal = document.getElementById("addModal");
+  document.getElementById("btnAddStop").addEventListener("click", function(){ modal.classList.add("open"); });
+  document.getElementById("closeModal").addEventListener("click", function(){ modal.classList.remove("open"); });
+  document.getElementById("btnSearchPlace").addEventListener("click", function() {
+    var q = document.getElementById("searchQuery").value.trim();
+    if (!q) return;
+    var box = document.getElementById("searchResults");
+    box.textContent = "Buscando...";
+    fetch("https://nominatim.openstreetmap.org/search?format=json&limit=4&q=" + encodeURIComponent(q + " Chamberi Madrid"))
+      .then(function(r){ return r.json(); })
+      .then(function(res) {
+        if (!res || !res.length) { box.textContent = "Sin resultados, rellena los campos abajo."; return; }
+        box.innerHTML = res.map(function(p, i) {
+          return '<button class="btn-sm" style="margin:3px 0;width:100%;text-align:left" data-pick="' + i + '" type="button">' + esc(p.display_name.slice(0, 65)) + '</button>';
+        }).join("");
+        box._res = res;
+      })
+      .catch(function(){ box.textContent = "Error al buscar."; });
+  });
+  document.getElementById("searchResults").addEventListener("click", function(e) {
+    var b = e.target.closest("[data-pick]");
+    if (!b) return;
+    var p = document.getElementById("searchResults")._res[parseInt(b.getAttribute("data-pick"), 10)];
+    document.getElementById("newName").value = p.display_name.split(",")[0];
+    document.getElementById("newAddr").value = p.display_name.split(",").slice(1,3).join(",").trim();
+    document.getElementById("newLat").value = p.lat;
+    document.getElementById("newLng").value = p.lon;
+    toast("Ubicación cargada");
+  });
+  document.getElementById("btnSaveStop").addEventListener("click", function() {
+    var name = document.getElementById("newName").value.trim();
+    if (!name) { toast("Pon un nombre"); return; }
+    state.stops.push({
+      id: "custom-" + Date.now(),
+      name: name,
+      addr: document.getElementById("newAddr").value.trim() || "Chamberí, Madrid",
+      zone: document.getElementById("newZone").value,
+      hours: "Personalizado",
+      tip: document.getElementById("newNote").value.trim() || "Parada añadida a la ruta.",
+      lat: parseFloat(document.getElementById("newLat").value) || 40.4365,
+      lng: parseFloat(document.getElementById("newLng").value) || -3.7010,
+      done: false, userNote: ""
+    });
+    modal.classList.remove("open");
+    document.getElementById("newName").value = "";
+    document.getElementById("newAddr").value = "";
+    document.getElementById("newNote").value = "";
+    saveState(); renderStops(); refreshMap(); toast("Bar añadido");
+  });
+
+  /* AJUSTES Y BACKUP */
+  document.getElementById("btnTheme").addEventListener("click", function() {
+    state.theme = state.theme === "auto" ? "dark" : (state.theme === "dark" ? "light" : "auto");
+    applyTheme(); saveState(); toast("Tema: " + state.theme);
+  });
+  document.getElementById("btnExport").addEventListener("click", function() {
+    var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ruta-chamberi-backup.json";
+    a.click();
+  });
+  document.getElementById("btnImport").addEventListener("click", function(){ document.getElementById("importFile").click(); });
+  document.getElementById("importFile").addEventListener("change", function(e) {
+    var f = e.target.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function() {
+      try {
+        var d = JSON.parse(r.result);
+        if (d && Array.isArray(d.stops)) { state = d; saveState(); renderStops(); renderExpenses(); refreshMap(); toast("Copia importada"); }
+      } catch(err) { toast("Archivo JSON no válido"); }
+    };
+    r.readAsText(f);
+  });
+  document.getElementById("btnHardReset").addEventListener("click", function() {
+    if (!confirm("¿Restaurar la ruta original de Chamberí?")) return;
+    state = { stops: JSON.parse(JSON.stringify(DEFAULT_STOPS)), expenses: [], zone: "all", theme: "auto" };
+    saveState(); applyTheme(); renderStops(); renderExpenses(); refreshMap(); toast("Ruta restaurada");
+  });
+
+  /* PESTAÑAS */
+  function switchTab(t) {
+    activeTab = t;
+    document.querySelectorAll(".view").forEach(function(v){ v.classList.remove("active"); });
+    document.getElementById("view-" + t).classList.add("active");
+    document.querySelectorAll(".tab-btn").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-tab") === t); });
+    if (t === "mapa") {
+      initMap();
+      setTimeout(function(){ if (map) map.invalidateSize(); }, 120);
+    }
+  }
+  document.querySelectorAll(".tab-btn").forEach(function(b) {
+    b.addEventListener("click", function(){ switchTab(b.getAttribute("data-tab")); });
+  });
+
+  /* ICONO APPLE TOUCH DINÁMICO */
+  try {
+    var c = document.createElement("canvas"); c.width = 180; c.height = 180;
+    var ctx = c.getContext("2d");
+    var gr = ctx.createLinearGradient(0, 0, 180, 180);
+    gr.addColorStop(0, "#c83e2b"); gr.addColorStop(1, "#7c1d13");
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, 180, 180);
+    ctx.fillStyle = "#f5b942";
+    ctx.beginPath(); ctx.moveTo(58,56); ctx.lineTo(122,56); ctx.lineTo(112,138); ctx.lineTo(68,138); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(72, 48, 16, 0, Math.PI*2); ctx.arc(92, 44, 18, 0, Math.PI*2); ctx.arc(110, 49, 15, 0, Math.PI*2); ctx.fill();
+    var link = document.createElement("link");
+    link.rel = "apple-touch-icon"; link.href = c.toDataURL("image/png");
+    document.head.appendChild(link);
+  } catch(e) {}
+
+  /* ARRANQUE INMEDIATO */
+  loadState();
+  applyTheme();
+  renderStops();
+  renderAudios();
+  renderExpenses();
+})();
+</script>
+</body>
+</html>
